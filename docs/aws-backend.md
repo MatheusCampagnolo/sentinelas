@@ -1,6 +1,6 @@
 # AWS backend
 
-This page is the repository's reference for the AWS resources and API contracts used by Sentinelas. Resource names and the last end-to-end result below come from the team's project records. The AWS account was not queried while preparing this document, so confirm the live Console state before changing or redeploying a function.
+This page is the repository's reference for the AWS resources and API contracts used by Sentinelas. Resource names and deployment behavior come from the team's project records and the Lambda code shared during implementation. The group reports that the website is published at <https://sentinelas-iot.vercel.app> and that the critical Discord alert was deployed and validated on a phone. The AWS account was not queried while preparing this document; confirm live Console settings before changing or redeploying a function.
 
 ## Recorded environment
 
@@ -16,7 +16,7 @@ This page is the repository's reference for the AWS resources and API contracts 
 | Processing function | Lambda `processarLeitura`, invoked by SQS |
 | DynamoDB tables | `Dispositivos` and `Leituras` |
 
-The last recorded end-to-end test was on September 18, 2026: a reading with 65% occupancy was accepted, processed through SQS, stored, and returned by the status endpoint as `atencao`. This is a historical test record, not a live health check.
+The recorded end-to-end checks include a 65% reading processed through SQS and returned as `atencao` (September 18, 2026), and the team's November 13 report that the critical Discord alert was validated. These are test records from different dates, not a live health check.
 
 The Lambda source code and AWS infrastructure definition are not currently in this Git repository. No Terraform, AWS SAM, or CDK template is included. The functions are managed in the AWS Console, so their live code, environment variables, permissions, triggers, CORS settings, and queue retry configuration cannot be reproduced from a clone yet. Do not upload code from this repository over a live function until the current Console version has been exported and reviewed.
 
@@ -32,6 +32,7 @@ sequenceDiagram
   participant D as DynamoDB
   participant R as obterStatus Lambda
   participant C as Dashboard / scale ESP32
+  participant X as Discord channel / phone
 
   E->>A: POST /leituras + x-api-key + JSON
   A->>I: invoke ingestion
@@ -40,6 +41,7 @@ sequenceDiagram
   I-->>E: HTTP 202 accepted
   Q->>P: deliver message (may retry)
   P->>D: write Leituras and update Dispositivos
+  P->>X: POST alert when status enters critico
   C->>A: GET /dispositivos
   A->>R: invoke status function
   R->>D: read current device records
@@ -79,7 +81,7 @@ Example body:
 
 The key is validated by `ingestaLeitura` according to the project record. Do not put it in this document, Git, screenshots, the frontend, or a `NEXT_PUBLIC_*` variable. The ESP32 sketch reads it from the ignored `firmware/esp32-sensor/config.local.h` file.
 
-The sensor sends the ID, type, occupancy, distance, and battery value. The Lambda assigns a timestamp for persistence. Device name and coordinates are maintained in `Dispositivos`, not sent by the sensor.
+The sensor sends the ID, type, occupancy, distance, and battery value. `ingestaLeitura` adds a millisecond `timestamp` and UUID `id_leitura` before enqueueing the reading; `processarLeitura` uses those stable values for persistence and duplicate handling. Device name and coordinates are maintained in `Dispositivos`, not sent by the sensor.
 
 ### `GET /dispositivos`
 
@@ -122,12 +124,25 @@ The current-state endpoint reads `Dispositivos`; the dashboard does not query `L
 ## Lambda and queue responsibilities
 
 - **`ingestaLeitura`:** validate JSON, required fields, numeric bounds, and `x-api-key`; send the accepted reading to `fila-leituras`. Keep the API key in a server-side Lambda environment variable, never in logs.
-- **`processarLeitura`:** derive status from the configured thresholds (`ok` < 60%, `atencao` ≥ 60% and < 80%, `critico` ≥ 80%); persist history; update the latest-state record. Treat a repeated SQS message as a retry, not a new sensor reading.
+- **`processarLeitura`:** derive status from the configured thresholds (`ok` < 60%, `atencao` ≥ 60% and < 80%, `critico` ≥ 80%); conditionally persist history and update the latest state only for a newer timestamp. On transition to `critico`, keep an `alerta_pendente` value on the device record while sending the webhook, then remove it after a successful Discord response. A failed send leaves the SQS message retryable.
 - **`obterStatus`:** return the current-state records as JSON and configure CORS for the exact dashboard origins.
-- **Discord:** a critical-state webhook appears in the intended design. Its currently deployed status and retry behavior are not verified in this repository.
+- **Discord:** the group reports the webhook is configured as Lambda environment variable `DISCORD_WEBHOOK_URL` and validated on a phone. The dashboard does not send the notification; `processarLeitura` sends it on the critical-state transition. Keep the webhook URL out of frontend variables, firmware, Git, screenshots, and logs.
 - **SQS/DLQ:** `fila-leituras` is part of the recorded pipeline. The dead-letter queue is optional in the notes; verify its actual existence, redrive policy, and `maxReceiveCount` in the Console.
 
 Each Lambda should use its own execution role with only the actions it needs: ingestion sends messages to SQS; processing consumes SQS and reads/writes the two tables; status reads `Dispositivos`. Confirm the actual policies in IAM before relying on these expectations.
+
+The pending alert is stored temporarily in the `Dispositivos` item and removed after Discord returns success. SQS retries can recover a failed send; a rare failure after Discord accepts the message but before DynamoDB clears the pending attribute can produce a duplicate. The current handler and infrastructure remain Console-managed and are not yet versioned in this repository. The live implementation should be exported and reviewed before this repository is treated as deployable.
+
+### Repeat the critical-alert demo
+
+1. Check `GET /dispositivos` and confirm the target device is not already `critico`. If it is critical, produce a valid reading below 80% first; no new notification is expected while the status remains critical.
+2. Raise the occupancy to 80% or more using the sensor or a controlled API request with the real `x-api-key` kept local. Do not place the API key in screenshots or shared notes.
+3. Confirm the device becomes `critico`, a Discord message arrives on the subscribed phone, and the `alerta_pendente` attribute is removed from the DynamoDB device item after success.
+4. Keep sending critical readings. They should not produce one new Discord message per reading.
+5. Return below 80%, then cross the critical threshold again. A new entry into critical should produce a new alert.
+6. If the message does not arrive, inspect `processarLeitura` CloudWatch logs, SQS retries/DLQ, and the device's pending attribute. Never log or copy `DISCORD_WEBHOOK_URL` while troubleshooting.
+
+The team reports that this alert behavior was validated on November 13, 2026. The steps above are a repeatable demonstration checklist, not a new independent test result.
 
 ## Test from PowerShell
 
@@ -167,5 +182,7 @@ Select `sa-east-1`, then confirm:
 4. DynamoDB table names and keys match the model above.
 5. HTTP API CORS allows the local dashboard origin and the actual deployed site origin for `GET`.
 6. The `GET /dispositivos` response contains the test device and its expected coordinates/status.
+7. `processarLeitura` has the private `DISCORD_WEBHOOK_URL` environment variable and the phone receives an alert only on entry into `critico`.
+8. The dashboard is available at <https://sentinelas-iot.vercel.app> and the HTTP API CORS configuration allows its origin.
 
 Do not commit or publish API keys, webhook URLs, AWS credentials, or local firmware configs. The API key shown as `XXXX` is a placeholder, not a working credential.

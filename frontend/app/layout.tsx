@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR">
-      <body className="min-h-screen bg-[#0b1725] text-[#f1f5f9] antialiased">
+      <body className="min-h-screen bg-[#f7f7f1] text-[#29362e] antialiased">
         <AppShell>{children}</AppShell>
       </body>
     </html>

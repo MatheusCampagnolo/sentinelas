@@ -18,10 +18,10 @@ flowchart LR
   APIG --> READ[Lambda<br/>obterStatus]
   READ --> CUR
 
-  WEB --> MAP[Leaflet + OpenStreetMap]
+  WEB --> MAP[Leaflet + OpenFreeMap]
   WEB -->|route request| OSRM[Public OSRM Table + Route APIs]
   OSRM --> MAP
-  PROC -.->|critical-state notification<br/>deployment must be verified| DISCORD[Discord webhook]
+  PROC -->|on transition to critico| DISCORD[Discord webhook]
 ```
 
 `POST /leituras` returns after the reading is accepted for asynchronous processing; it does not mean that both DynamoDB writes have finished. `GET /dispositivos` reads the current-state table and returns a JSON array. Neither the browser nor the scale model accesses DynamoDB directly.
@@ -44,7 +44,7 @@ The current sensor sketch collects 12 HC-SR04 samples, rejects echoes outside th
 | DynamoDB `Leituras` | Stores reading history, keyed by device ID and timestamp. |
 | DynamoDB `Dispositivos` | Stores the latest state and static map metadata such as name and coordinates. |
 
-The Discord notification is part of the documented target flow, but its current deployed configuration has not been verified in this repository. See [AWS backend](aws-backend.md) for the distinction between recorded setup and verified behavior.
+The group reports that the Discord webhook is configured in `processarLeitura` and that the alert was validated on a phone. The Lambda sends the alert on transition into `critico`; the dashboard itself does not send it. The webhook URL is held in the private Lambda environment variable `DISCORD_WEBHOOK_URL`. This deployment status is based on the team's report, not an independent AWS account inspection. See [AWS backend](aws-backend.md).
 
 ## Data model
 
@@ -54,13 +54,15 @@ The Discord notification is part of the documented target flow, but its current 
 
 ## Dashboard and map
 
-The browser polls `GET /dispositivos` every five seconds. The device list and alert view represent current state, not a persistent alert history. The map uses valid `lat`/`long` values from each device record. Its basemap is OpenStreetMap; the optional route is calculated in the browser with the public OSRM Table and Route services.
+The browser polls `GET /dispositivos` every five seconds. The device list and alert view represent current state, not a persistent alert history. The map uses valid `lat`/`long` values from each device record. Its basemap is OpenFreeMap; the optional route is calculated in the browser with the public OSRM Table and Route services.
 
 The browser asks for geolocation only after the user selects the location control on the map. The position remains in page memory, is not sent to AWS, and is not stored in a cookie.
 
 The route includes every device with valid coordinates. If the UniMAX maintenance base is selected, it is the origin. Otherwise, the browser's granted location is used when available; without it, the origin falls back to UniMAX. Critical devices are prioritized only if the estimated travel time does not increase. This is a demonstration heuristic, not a traffic-aware or guaranteed optimal dispatch route.
 
 The scale model independently polls the same GET endpoint, finds the configured `ID_DESTINO` (currently `lixeira_01`), and alternates its route LEDs while that device reports `critico`. It does not receive commands from the dashboard and does not calculate a street route.
+
+The group reports that the website and physical scale-model demonstration are complete and that the model was tested successfully: a critical AWS status for `lixeira_01` starts the fixed two-LED sequence (GPIO 18 and 19). The current scale firmware has no reading-age check and retains the last state after a failed request, so a network outage during a critical state can leave the LEDs running until a valid response arrives. See [implementation status](implementation-status.md) for the current firmware behavior and completion snapshot.
 
 ## Security and deployment boundary
 

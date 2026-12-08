@@ -1,4 +1,4 @@
-import { Device } from "@/lib/devices";
+import { currentStatus, Device } from "@/lib/devices";
 
 export const MAINTENANCE_BASE = {
   name: "UniMAX — Campus I",
@@ -114,11 +114,10 @@ export async function createMaintenanceRoute(
 
   // Alternativa: visita críticos antes dos demais, otimizando a ordem dentro de cada grupo.
   const priorityGroups = [
-    stops.filter((device) => device.status_atual === "critico"),
-    stops.filter((device) => device.status_atual === "atencao"),
-    stops.filter((device) => device.status_atual === "ok"),
-    stops.filter((device) => device.status_atual === "sem_leitura"),
-    stops.filter((device) => !["critico", "atencao", "ok", "sem_leitura"].includes(device.status_atual ?? "")),
+    stops.filter((device) => currentStatus(device) === "critico"),
+    stops.filter((device) => currentStatus(device) === "atencao"),
+    stops.filter((device) => currentStatus(device) === "ok"),
+    stops.filter((device) => currentStatus(device) === "sem_leitura"),
   ].filter((group) => group.length > 0);
 
   const priorityOrder: Device[] = [];
@@ -130,7 +129,7 @@ export async function createMaintenanceRoute(
   }
 
   const criticalFirst =
-    stops.some((device) => device.status_atual === "critico") &&
+    stops.some((device) => currentStatus(device) === "critico") &&
     routeDuration(priorityOrder, 0) <= routeDuration(shortestOrder, 0);
   const ordered = criticalFirst ? priorityOrder : shortestOrder;
 

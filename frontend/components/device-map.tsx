@@ -5,7 +5,7 @@ import L from "leaflet";
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
 import { setWorkerUrl } from "maplibre-gl";
 import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, Tooltip, useMap, ZoomControl } from "react-leaflet";
-import { Device } from "@/lib/devices";
+import { currentStatus, Device, formatNumber, isStale } from "@/lib/devices";
 import { MAINTENANCE_BASE, RouteResult, UserLocation } from "@/lib/routing";
 
 if (typeof window !== "undefined") {
@@ -56,10 +56,10 @@ function MapController({
 }
 
 function pinColor(status?: string | null) {
-  if (status === "critico") return "#ff3838";
-  if (status === "atencao") return "#ffb800";
-  if (status === "ok") return "#00d84a";
-  return "#8da2b8";
+  if (status === "critico") return "#b64f4a";
+  if (status === "atencao") return "#b27b27";
+  if (status === "ok") return "#4d8061";
+  return "#737e75";
 }
 
 function devicePin(status: string | null | undefined, selected: boolean) {
@@ -79,7 +79,7 @@ function OpenFreeMapLayer() {
 
   useEffect(() => {
     const layer = maplibreGL({
-      style: "https://tiles.openfreemap.org/styles/fiord",
+      style: "https://tiles.openfreemap.org/styles/positron",
       interactive: false,
       maxPitch: 0,
     });
@@ -117,18 +117,18 @@ export default function DeviceMap({
   );
 
   return (
-    <MapContainer center={INITIAL_CENTER} zoom={14} scrollWheelZoom zoomControl={false} className="map-dark h-full min-h-0 w-full">
+    <MapContainer center={INITIAL_CENTER} zoom={14} scrollWheelZoom zoomControl={false} className="map-light h-full min-h-0 w-full">
       <OpenFreeMapLayer />
       <ZoomControl position="bottomleft" />
       {route && route.positions.length > 1 && <>
         <Polyline positions={route.positions} pathOptions={{ color: "#fff", weight: 9, opacity: 0.9 }} />
-        <Polyline positions={route.positions} pathOptions={{ color: "#35b8a0", weight: 5, opacity: 0.95 }} />
+        <Polyline positions={route.positions} pathOptions={{ color: "#5d8068", weight: 4, opacity: 0.95 }} />
       </>}
 
       <CircleMarker
         center={INITIAL_CENTER}
         radius={focusBase ? 11 : 9}
-        pathOptions={{ color: "#dce9f3", weight: 3, fillColor: focusBase ? "#35b8a0" : "#16445a", fillOpacity: 1 }}
+        pathOptions={{ color: "#fff", weight: 3, fillColor: focusBase ? "#496f58" : "#5d8068", fillOpacity: 1 }}
         eventHandlers={{ click: onFocusBase }}
       >
         <Tooltip direction="top" permanent>Base · UniMAX Campus I{focusBase ? " · origem selecionada" : ""}</Tooltip>
@@ -151,25 +151,28 @@ export default function DeviceMap({
 
       {mappedDevices.map((device) => {
         const isSelected = selected?.id_dispositivo === device.id_dispositivo;
+        const status = currentStatus(device);
+        const stale = isStale(device);
         return (
           <Marker
             key={device.id_dispositivo}
             position={[device.lat!, device.long!]}
-            icon={devicePin(device.status_atual, isSelected)}
+            icon={devicePin(status, isSelected)}
             title={device.nome || device.id_dispositivo}
             riseOnHover
             eventHandlers={{ click: () => onSelect(device) }}
           >
-            <Tooltip>{device.nome || device.id_dispositivo} · {device.status_atual || "sem_leitura"}</Tooltip>
+            <Tooltip>{device.nome || device.id_dispositivo} · {status}</Tooltip>
             <Popup className="sentinelas-device-popup" closeButton>
               <div className="device-popup-card">
-                <div className={`device-popup-status device-popup-status--${device.status_atual ?? "sem-leitura"}`}>
-                  <span className="device-popup-status-dot" />{device.status_atual === "ok" ? "Normal" : device.status_atual === "atencao" ? "Atenção" : device.status_atual === "critico" ? "Crítico" : "Sem leitura"}
+                <div className={`device-popup-status device-popup-status--${status}`}>
+                  <span className="device-popup-status-dot" />{status === "ok" ? "Normal" : status === "atencao" ? "Atenção" : status === "critico" ? "Crítico" : "Sem leitura recente"}
                 </div>
+                {stale && <p className="device-popup-id">Valores referentes à última leitura, não ao estado atual.</p>}
                 <h2>{device.nome || device.id_dispositivo}</h2>
                 <p className="device-popup-id">{device.id_dispositivo} · {device.tipo || "tipo não informado"}</p>
                 <dl>
-                  <div><dt>Ocupação</dt><dd>{device.nivel_ocupacao == null ? "—" : `${device.nivel_ocupacao}%`}</dd></div>
+                  <div><dt>{stale ? "Última ocupação" : "Ocupação"}</dt><dd>{formatNumber(device.nivel_ocupacao, "%")}</dd></div>
                   <div><dt>Bateria</dt><dd>{device.bateria == null ? "Não monitorada" : `${device.bateria}%`}</dd></div>
                 </dl>
               </div>

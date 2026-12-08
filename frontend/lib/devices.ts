@@ -44,6 +44,12 @@ export function isStale(device: Device, maxAgeMs = 15_000) {
   return !device.ultima_leitura || Date.now() - Number(device.ultima_leitura) > maxAgeMs;
 }
 
+export function currentStatus(device: Device): DeviceStatus {
+  if (isStale(device)) return "sem_leitura";
+  const status = device.status_atual === "alerta" ? "atencao" : device.status_atual;
+  return status && status in STATUS_LABEL ? status as DeviceStatus : "sem_leitura";
+}
+
 export async function fetchDevices(): Promise<Device[]> {
   const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
   if (!baseUrl) throw new Error("Configure NEXT_PUBLIC_API_BASE_URL no arquivo frontend/.env.local.");

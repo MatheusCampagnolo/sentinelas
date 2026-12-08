@@ -1,6 +1,6 @@
 # Scale-model ESP32 firmware
 
-`esp32-maquete.ino` runs on the second ESP32 in the physical scale model. It polls the public `GET /dispositivos` endpoint every five seconds, finds the configured `ID_DESTINO` (currently `lixeira_01`), and alternates the route LEDs while that record reports `critico`. A valid response with a non-critical status or a missing target turns the LEDs off.
+`esp32-maquete.ino` runs on the second ESP32 in the physical scale model. The group reports that the assembled model was tested successfully: when `lixeira_01` becomes critical, the LEDs animate the route. The sketch polls the public `GET /dispositivos` endpoint every five seconds, finds the configured `ID_DESTINO` (`lixeira_01`), and animates the two LEDs on GPIO 18 and 19, alternating every 500 ms. A valid response with a non-critical status or a missing target turns the LEDs off.
 
 ## Configure and upload
 
@@ -12,4 +12,4 @@
 
 The route is a fixed physical LED sequence. The sketch does not receive a route from the dashboard or calculate a road route. It currently uses `setInsecure()` for the classroom prototype, so the HTTPS server certificate is not verified.
 
-If a GET or JSON parse fails, the code keeps the last successfully read state. During a prolonged outage after a critical state, the LEDs may therefore keep animating until a valid response arrives or the board is restarted. This behavior should be improved before treating the design as operational equipment.
+If a GET or JSON parse fails, the code keeps the last successfully read state. It also does not check `ultima_leitura` freshness. During an outage after a critical response, the LEDs may keep animating until a later valid response arrives or the board is restarted. This limitation is documented for the classroom demo and should be addressed before any real-world deployment. Wi-Fi credentials are read from the ignored local `config.local.h`; do not commit real credentials.

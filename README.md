@@ -4,12 +4,14 @@ Sentinelas is an academic IoT prototype for monitoring public drains and waste b
 
 ## Current system
 
-- **Sensor firmware:** ESP32 DevKit V1 + HC-SR04. It filters distance samples, estimates occupancy, and sends a JSON reading to AWS every two seconds.
-- **AWS:** API Gateway HTTP API, three Lambda functions, SQS, and DynamoDB. The recorded end-to-end test is described in [AWS backend](docs/aws-backend.md).
-- **Dashboard:** Next.js, TypeScript, Tailwind CSS, Leaflet, and OpenStreetMap. It reads `GET /dispositivos` every five seconds. The map and route planner use device coordinates; route planning uses public OSRM endpoints.
-- **Scale model:** a second ESP32 polls the same devices endpoint and animates LEDs when the configured target device is critical.
+- **Sensor firmware:** ESP32 DevKit V1 + HC-SR04, configured as `lixeira_01`. It collects and filters 12 distance samples, estimates occupancy using the prototype's 30 cm empty / 7 cm full calibration, and sends a JSON reading to AWS every two seconds.
+- **AWS:** API Gateway HTTP API, three Lambda functions, SQS, and DynamoDB. The group reports the critical Discord webhook was deployed and validated; the [AWS backend notes](docs/aws-backend.md) describe the flow and remaining reproducibility gap.
+- **Dashboard:** the web app is implemented with Next.js, TypeScript, Tailwind CSS, Leaflet, and OpenFreeMap. It reads `GET /dispositivos` every five seconds and includes the overview, device list/details, alerts, interactive map, and route planning with public OSRM endpoints.
+- **Scale model:** assembled and demonstrated working. Its second ESP32 polls `GET /dispositivos` every five seconds for `lixeira_01`; when the returned status is `critico`, two LEDs on GPIO 18 and 19 animate the fixed physical route.
 
-This is a classroom demonstrator, not a production municipal service. The live AWS Lambda source is not yet versioned in this repository; see the [backend notes](backend/README.md).
+The group reports that the full website and physical scale-model demonstration are complete. The LEDs follow a fixed demonstration sequence; the scale model does not receive a route from the website or reproduce the map's OSRM route. This is a classroom demonstrator, not a production municipal service. The live AWS Lambda source is not versioned in this repository; see the [backend notes](backend/README.md) and [implementation status](docs/implementation-status.md).
+
+The dashboard is published at <https://sentinelas-iot.vercel.app>. This URL is recorded from the team's report and should be checked before the TechDay presentation.
 
 ## Run the dashboard
 
@@ -54,6 +56,7 @@ Firmware is Arduino IDE code and is not part of the pnpm workspace.
 - [AWS backend, endpoints, and verification](docs/aws-backend.md)
 - [Add a monitored device](docs/device-onboarding.md)
 - [Documentation index](docs/README.md)
+- [Current implementation status and demo limits](docs/implementation-status.md)
 
 ## Credentials and TLS
 
